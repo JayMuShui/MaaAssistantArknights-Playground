@@ -33,7 +33,7 @@ bool asst::RoguelikeRecruitSupportAnalyzer::analyze()
 
             std::string name = card.name;
             if (!m_required.empty()) {
-                const auto matched = match_required_name(name, card.name_ambiguous);
+                const auto matched = match_required_name(name);
                 if (!matched) {
                     continue;
                 }
@@ -160,12 +160,11 @@ bool asst::RoguelikeRecruitSupportAnalyzer::match_own_recruit_list() const
     return recruit.analyze();
 }
 
-std::optional<std::string>
-    asst::RoguelikeRecruitSupportAnalyzer::match_required_name(const std::string& name, const bool name_ambiguous) const
+std::optional<std::string> asst::RoguelikeRecruitSupportAnalyzer::match_required_name(const std::string& ocr_text) const
 {
     auto& ocr_config = OcrConfig::get_instance();
-    const std::string equ_text = ocr_config.process_equivalence_class(name);
-    const bool name_is_known_oper = BattleData.get_all_oper_names().contains(name);
+    const std::string equ_text = ocr_config.process_equivalence_class(ocr_text);
+    const bool ocr_is_known_oper = BattleData.get_rarity(battle::Role::Unknown, ocr_text) != 0;
 
     const std::string* exact = nullptr;
     const std::string* best_sub = nullptr;
@@ -176,10 +175,6 @@ std::optional<std::string>
             exact = &required;
             break;
         }
-        if (name_ambiguous || name_is_known_oper) {
-            // 候选歧义，或结果已是另一干员名（如异格包含原名），不得按子串收成 required
-            continue;
-        }
         if (equ_text.find(equ_required) != std::string::npos && equ_required.size() > best_len) {
             best_sub = &required;
             best_len = equ_required.size();
@@ -189,6 +184,10 @@ std::optional<std::string>
         return *exact;
     }
     if (!best_sub) {
+        return std::nullopt;
+    }
+    // 逐卡结果若本身已是另一干员名（如异格包含原名），不得按子串收成 required
+    if (ocr_is_known_oper) {
         return std::nullopt;
     }
     return *best_sub;

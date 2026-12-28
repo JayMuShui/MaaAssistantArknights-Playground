@@ -29,7 +29,7 @@ public:
     [[nodiscard]] battle::roguelike::SupportPageState detect_page() const;
 
 private:
-    std::optional<std::string> match_required_name(const std::string& name, bool name_ambiguous) const;
+    std::optional<std::string> match_required_name(const std::string& name) const;
     bool match_choose_support_btn(Rect* out_rect = nullptr) const;
     std::optional<battle::roguelike::RefreshSupportInfo> analyze_refresh_btn() const;
     bool match_own_recruit_list() const;

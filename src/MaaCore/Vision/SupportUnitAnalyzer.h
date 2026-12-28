@@ -19,7 +19,6 @@ public:
         int elite = 0;
         int level = 0;
         bool is_friend = false;
-        bool name_ambiguous = false;
     };
 
     [[nodiscard]] static MultiMatcher::ResultsVecOpt match_flags(const cv::Mat& image);
