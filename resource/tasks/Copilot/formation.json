@@ -130,7 +130,6 @@
         ],
         "template": ["SupportListAnalyzer-Flag-Friend.png", "SupportListAnalyzer-Flag-Stranger.png"],
         "roi": [95, 600, 1185, 68],
-        "nmsDistance": 40,
         "method": "RGBCount",
         "colorScales": [
             [
