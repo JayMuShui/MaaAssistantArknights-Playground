@@ -129,7 +129,8 @@ bool asst::RoguelikeRecruitTaskPlugin::_run()
     }
 
     if (m_initail_recruit) {
-        // 开局指定招募：顺位无论成败都消耗，本次没招到则落入下方默认优先级遍历
+        // 开局指定招募：PageLost 时不消耗顺位，也不增加招募次数（框架会重试同一顺位）。
+        // Recruited 与已回到普通招募的 FallbackToOwn 按既定逻辑消耗顺位；自有招募无论成败都消耗。
         const RoguelikeStartOper* start_oper = m_config->get_current_start_oper();
         if (start_oper != nullptr) {
             const int max_refresh = Task.get("RoguelikeRefreshSupportBtnOcr")->special_params.front();
@@ -143,6 +144,9 @@ bool asst::RoguelikeRecruitTaskPlugin::_run()
                 if (support_ret == SupportRecruitResult::PageLost || need_exit()) {
                     // 页面未恢复时不消耗顺位：AbstractTask::run 会按 retry_times 重入 _run()，
                     // 且 plugin->run() 返回值会被忽略。此处返回 false 只触发本插件重试同一顺位。
+                    if (support_ret == SupportRecruitResult::PageLost && m_recruit_count > 0) {
+                        --m_recruit_count;
+                    }
                     return false;
                 }
                 m_config->advance_start_oper_index();
@@ -746,7 +750,8 @@ bool asst::RoguelikeRecruitTaskPlugin::wait_support_panel_ready()
 {
     LogTraceFunction;
 
-    // 入口点击已在调用方完成。刷新按钮/冷却或卡片 Flag 任一出现即视为助战列表已加载（含全灰）。
+    // 入口点击已在调用方完成。点击后允许短暂停留在普通招募页，有界轮询等待切到助战页。
+    // 刷新按钮/冷却或卡片 Flag 任一出现即视为助战列表已加载（含全灰）。
     constexpr int kMaxAttempts = 15;
     for (int i = 0; i < kMaxAttempts && !need_exit(); ++i) {
         RoguelikeRecruitSupportAnalyzer page(ctrler()->get_image());
@@ -756,8 +761,7 @@ bool asst::RoguelikeRecruitTaskPlugin::wait_support_panel_ready()
             return true;
         }
         if (state == SupportPageState::OwnRecruit) {
-            LogWarn << __FUNCTION__ << "still on own recruit page";
-            return false;
+            LogDebug << __FUNCTION__ << "still on own recruit page at attempt" << i;
         }
         sleep(300);
     }
