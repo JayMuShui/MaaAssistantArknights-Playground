@@ -28,6 +28,7 @@ public:
 
 private:
     std::optional<std::string> match_required_name(const std::string& ocr_text) const;
+    std::optional<std::string> resolve_oper_name(const std::string& ocr_text) const;
 
     battle::roguelike::SupportAnalyzeMode m_mode = battle::roguelike::SupportAnalyzeMode::ChooseSupportBtn;
     Rect m_choose_support_result;

@@ -5,6 +5,7 @@
 #include "Config/Miscellaneous/BattleDataConfig.h"
 #include "Config/Miscellaneous/OcrConfig.h"
 #include "Config/TaskData.h"
+#include "MaaUtils/Encoding.h"
 #include "Utils/Logger.hpp"
 #include "Vision/OCRer.h"
 #include "Vision/SupportUnitAnalyzer.h"
@@ -39,8 +40,11 @@ bool asst::RoguelikeRecruitSupportAnalyzer::analyze()
             }
 
             std::string name = card.name;
+            if (const auto resolved = resolve_oper_name(card.name)) {
+                name = *resolved;
+            }
             if (!m_required.empty()) {
-                const auto matched = match_required_name(card.name);
+                const auto matched = match_required_name(name);
                 if (!matched) {
                     continue;
                 }
@@ -109,6 +113,49 @@ bool asst::RoguelikeRecruitSupportAnalyzer::analyze()
     }
 
     return false;
+}
+
+std::optional<std::string> asst::RoguelikeRecruitSupportAnalyzer::resolve_oper_name(const std::string& ocr_text) const
+{
+    if (BattleData.get_rarity(battle::Role::Unknown, ocr_text) != 0) {
+        return ocr_text;
+    }
+
+    auto& ocr_config = OcrConfig::get_instance();
+    const std::wstring ocr_u16 = MAA_NS::to_u16(ocr_config.process_equivalence_class(ocr_text));
+    if (ocr_u16.size() < 2) {
+        return std::nullopt;
+    }
+
+    const std::string* unique = nullptr;
+    for (const auto& name : BattleData.get_all_oper_names()) {
+        const std::wstring name_u16 = MAA_NS::to_u16(ocr_config.process_equivalence_class(name));
+        if (name_u16.size() != ocr_u16.size()) {
+            continue;
+        }
+        int diff = 0;
+        for (size_t i = 0; i < ocr_u16.size(); ++i) {
+            if (ocr_u16[i] != name_u16[i]) {
+                ++diff;
+                if (diff > 1) {
+                    break;
+                }
+            }
+        }
+        if (diff != 1) {
+            continue;
+        }
+        if (unique) {
+            LogDebug << __FUNCTION__ << "ambiguous ocr" << ocr_text << *unique << name;
+            return std::nullopt;
+        }
+        unique = &name;
+    }
+    if (!unique) {
+        return std::nullopt;
+    }
+    LogInfo << __FUNCTION__ << "corrected" << ocr_text << *unique;
+    return *unique;
 }
 
 std::optional<std::string> asst::RoguelikeRecruitSupportAnalyzer::match_required_name(const std::string& ocr_text) const
