@@ -13,8 +13,8 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
 
     static constexpr std::string_view LOG_PREFIX = "SupportListAnalyzer";
 
-    MultiMatcher::ResultsVecOpt support_unit_analyze_ret = SupportUnitAnalyzer::match_flags(m_image);
-    if (!support_unit_analyze_ret) {
+    const auto cards = SupportUnitAnalyzer::analyze_cards(m_image);
+    if (cards.empty()) {
         Log.error(LOG_PREFIX, "| Failed to recognise any support unit");
         save_img(m_image, "m_image");
         return false;
@@ -22,15 +22,12 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
 #ifdef ASST_DEBUG
     save_img(m_image, "m_image");
 #endif
-    MultiMatcher::ResultsVec support_unit_analyze_result = support_unit_analyze_ret.value();
 
 #ifndef ASST_DEBUG
     bool need_save_img = false;
 #endif
 
-    const MatchTaskPtr flag_task_ptr = Task.get<MatchTaskInfo>("SupportListAnalyzer-Flag");
 #ifdef ASST_DEBUG
-    const OcrTaskPtr name_task_ptr = Task.get<OcrTaskInfo>("SupportListAnalyzer-NameOcr");
     const MatchTaskPtr elite_task_ptr = Task.get<MatchTaskInfo>("SupportListAnalyzer-Elite");
     const OcrTaskPtr level_task_ptr = Task.get<OcrTaskInfo>("SupportListAnalyzer-LevelOcr");
 #endif
@@ -40,65 +37,26 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
     const MatchTaskPtr templ_task_ptr = Task.get<MatchTaskInfo>("SupportListAnalyzer-SupportUnit");
 
     std::vector<SupportUnit> results;
-    for (const auto& [rect, score, templ_name] : support_unit_analyze_result) {
+    for (const auto& card : cards) {
 #ifdef ASST_DEBUG
-        cv::rectangle(m_image_draw, make_rect<cv::Rect>(rect), cv::Scalar(0, 255, 0), 2);
+        cv::rectangle(m_image_draw, make_rect<cv::Rect>(card.flag_rect), cv::Scalar(0, 255, 0), 2);
+        cv::rectangle(m_image_draw, make_rect<cv::Rect>(card.name_rect), cv::Scalar(0, 255, 0), 2);
+        cv::rectangle(
+            m_image_draw,
+            make_rect<cv::Rect>(card.flag_rect.move(elite_task_ptr->rect_move)),
+            cv::Scalar(0, 255, 0),
+            2);
+        cv::rectangle(
+            m_image_draw,
+            make_rect<cv::Rect>(card.flag_rect.move(level_task_ptr->rect_move)),
+            cv::Scalar(0, 255, 0),
+            2);
 #endif
-
-        // ————————————————————————————————————————————————————————————————
-        // Name
-        // ————————————————————————————————————————————————————————————————
-#ifdef ASST_DEBUG
-        const Rect name_roi = rect.move(name_task_ptr->rect_move);
-        cv::rectangle(m_image_draw, make_rect<cv::Rect>(name_roi), cv::Scalar(0, 255, 0), 2);
-#endif
-
-        const auto name_opt = SupportUnitAnalyzer::recognize_name(m_image, rect);
-        if (!name_opt) [[unlikely]] {
-            Log.error(LOG_PREFIX, "| Failed to recognise the current support unit's name; skipping to the next one");
-#ifndef ASST_DEBUG
-            need_save_img = true;
-#endif
-            continue;
-        }
-
-        // ————————————————————————————————————————————————————————————————
-        // Elite
-        // ————————————————————————————————————————————————————————————————
-#ifdef ASST_DEBUG
-        const Rect elite_roi = rect.move(elite_task_ptr->rect_move);
-        cv::rectangle(m_image_draw, make_rect<cv::Rect>(elite_roi), cv::Scalar(0, 255, 0), 2);
-#endif
-
-        const auto elite_opt = SupportUnitAnalyzer::recognize_elite(m_image, rect);
-        if (!elite_opt) [[unlikely]] {
-            Log.error(LOG_PREFIX, "| Failed to analyze the current support unit's elite; skipping to the next one");
-            continue;
-        }
-        const int elite = elite_opt.value();
-
-        // ————————————————————————————————————————————————————————————————
-        // Level
-        // ————————————————————————————————————————————————————————————————
-#ifdef ASST_DEBUG
-        const Rect level_roi = rect.move(level_task_ptr->rect_move);
-        cv::rectangle(m_image_draw, make_rect<cv::Rect>(level_roi), cv::Scalar(0, 255, 0), 2);
-#endif
-
-        const auto level_opt = SupportUnitAnalyzer::recognize_level(m_image, rect);
-        if (!level_opt) [[unlikely]] {
-            Log.error(LOG_PREFIX, "| Failed to recognise the current support unit's level; skipping to the next one");
-#ifndef ASST_DEBUG
-            need_save_img = true;
-#endif
-            continue;
-        }
-        const int level = level_opt.value();
 
         // ————————————————————————————————————————————————————————————————
         // Potential
         // ————————————————————————————————————————————————————————————————
-        const Rect potential_roi = rect.move(potential_task_ptr->rect_move);
+        const Rect potential_roi = card.flag_rect.move(potential_task_ptr->rect_move);
 #ifdef ASST_DEBUG
         cv::rectangle(m_image_draw, make_rect<cv::Rect>(potential_roi), cv::Scalar(0, 255, 0), 2);
 #endif
@@ -124,7 +82,7 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
         // ————————————————————————————————————————————————————————————————
         // Module Status
         // ————————————————————————————————————————————————————————————————
-        const Rect module_status_roi = rect.move(module_status_task_ptr->rect_move);
+        const Rect module_status_roi = card.flag_rect.move(module_status_task_ptr->rect_move);
 #ifdef ASST_DEBUG
         cv::rectangle(m_image_draw, make_rect<cv::Rect>(module_status_roi), cv::Scalar(0, 255, 0), 2);
 #endif
@@ -139,8 +97,8 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
         // ————————————————————————————————————————————————————————————————
         Friendship friendship;
 
-        if (templ_name == flag_task_ptr->templ_names[0]) {
-            const Rect friendship_roi = rect.move(friendship_task_ptr->rect_move);
+        if (card.is_friend) {
+            const Rect friendship_roi = card.flag_rect.move(friendship_task_ptr->rect_move);
 #ifdef ASST_DEBUG
             cv::rectangle(m_image_draw, make_rect<cv::Rect>(friendship_roi), cv::Scalar(0, 255, 0), 2);
 #endif
@@ -167,13 +125,13 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
 
         // ————————————————————————————————————————————————————————————————
         Rect templ_rect = templ_task_ptr->specific_rect;
-        templ_rect.x = rect.x;
+        templ_rect.x = card.flag_rect.x;
 
         SupportUnit support_unit { .templ = make_roi(m_image, templ_rect),
                                    .role = role,
-                                   .name = *name_opt,
-                                   .elite = elite,
-                                   .level = level,
+                                   .name = card.name,
+                                   .elite = card.elite,
+                                   .level = card.level,
                                    .potential = potential,
                                    .module_enabled = module_enabled,
                                    .friendship = friendship };
