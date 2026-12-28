@@ -5,7 +5,7 @@
 #include "MaaUtils/NoWarningCV.hpp"
 #include "Utils/DebugImageHelper.hpp"
 #include "Vision/Miscellaneous/PixelAnalyzer.h"
-#include "Vision/RegionOCRer.h"
+#include "Vision/SupportUnitAnalyzer.h"
 
 bool asst::SupportListAnalyzer::analyze(const battle::Role role)
 {
@@ -13,7 +13,7 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
 
     static constexpr std::string_view LOG_PREFIX = "SupportListAnalyzer";
 
-    MultiMatcher::ResultsVecOpt support_unit_analyze_ret = analyze_support_units(m_image);
+    MultiMatcher::ResultsVecOpt support_unit_analyze_ret = SupportUnitAnalyzer::match_flags(m_image);
     if (!support_unit_analyze_ret) {
         Log.error(LOG_PREFIX, "| Failed to recognise any support unit");
         save_img(m_image, "m_image");
@@ -29,9 +29,11 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
 #endif
 
     const MatchTaskPtr flag_task_ptr = Task.get<MatchTaskInfo>("SupportListAnalyzer-Flag");
+#ifdef ASST_DEBUG
     const OcrTaskPtr name_task_ptr = Task.get<OcrTaskInfo>("SupportListAnalyzer-NameOcr");
     const MatchTaskPtr elite_task_ptr = Task.get<MatchTaskInfo>("SupportListAnalyzer-Elite");
     const OcrTaskPtr level_task_ptr = Task.get<OcrTaskInfo>("SupportListAnalyzer-LevelOcr");
+#endif
     const MatchTaskPtr potential_task_ptr = Task.get<MatchTaskInfo>("SupportListAnalyzer-Potential");
     const MatchTaskPtr module_status_task_ptr = Task.get<MatchTaskInfo>("SupportListAnalyzer-ModuleDisabled");
     const MatchTaskPtr friendship_task_ptr = Task.get<MatchTaskInfo>("SupportListAnalyzer-Friendship");
@@ -46,15 +48,13 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
         // ————————————————————————————————————————————————————————————————
         // Name
         // ————————————————————————————————————————————————————————————————
-        const Rect name_roi = rect.move(name_task_ptr->rect_move);
 #ifdef ASST_DEBUG
+        const Rect name_roi = rect.move(name_task_ptr->rect_move);
         cv::rectangle(m_image_draw, make_rect<cv::Rect>(name_roi), cv::Scalar(0, 255, 0), 2);
 #endif
 
-        RegionOCRer name_analyzer(m_image);
-        name_analyzer.set_task_info(name_task_ptr);
-        name_analyzer.set_roi(name_roi);
-        if (!name_analyzer.analyze()) [[unlikely]] {
+        const auto name_opt = SupportUnitAnalyzer::recognize_name(m_image, rect);
+        if (!name_opt) [[unlikely]] {
             Log.error(LOG_PREFIX, "| Failed to recognise the current support unit's name; skipping to the next one");
 #ifndef ASST_DEBUG
             need_save_img = true;
@@ -65,51 +65,35 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
         // ————————————————————————————————————————————————————————————————
         // Elite
         // ————————————————————————————————————————————————————————————————
-        const Rect elite_roi = rect.move(elite_task_ptr->rect_move);
 #ifdef ASST_DEBUG
+        const Rect elite_roi = rect.move(elite_task_ptr->rect_move);
         cv::rectangle(m_image_draw, make_rect<cv::Rect>(elite_roi), cv::Scalar(0, 255, 0), 2);
 #endif
 
-        Matcher elite_analyzer(m_image);
-        elite_analyzer.set_task_info(elite_task_ptr);
-        elite_analyzer.set_roi(elite_roi);
-        int elite = 0;
-        if (elite_analyzer.analyze()) {
-            std::optional<int> ret = get_suffix_num(elite_analyzer.get_result().templ_name);
-            if (!ret) [[unlikely]] {
-                Log.error(LOG_PREFIX, "| Failed to analyze the current support unit's elite; skipping to the next one");
-                continue;
-            }
-            elite = ret.value();
+        const auto elite_opt = SupportUnitAnalyzer::recognize_elite(m_image, rect);
+        if (!elite_opt) [[unlikely]] {
+            Log.error(LOG_PREFIX, "| Failed to analyze the current support unit's elite; skipping to the next one");
+            continue;
         }
+        const int elite = elite_opt.value();
 
         // ————————————————————————————————————————————————————————————————
         // Level
         // ————————————————————————————————————————————————————————————————
-        const Rect level_roi = rect.move(level_task_ptr->rect_move);
 #ifdef ASST_DEBUG
+        const Rect level_roi = rect.move(level_task_ptr->rect_move);
         cv::rectangle(m_image_draw, make_rect<cv::Rect>(level_roi), cv::Scalar(0, 255, 0), 2);
 #endif
 
-        RegionOCRer level_analyzer(m_image);
-        level_analyzer.set_task_info(level_task_ptr);
-        level_analyzer.set_roi(level_roi);
-        if (!level_analyzer.analyze()) [[unlikely]] {
+        const auto level_opt = SupportUnitAnalyzer::recognize_level(m_image, rect);
+        if (!level_opt) [[unlikely]] {
             Log.error(LOG_PREFIX, "| Failed to recognise the current support unit's level; skipping to the next one");
 #ifndef ASST_DEBUG
             need_save_img = true;
 #endif
             continue;
         }
-        int level = 0;
-        if (!utils::chars_to_number(level_analyzer.get_result().text, level)) {
-            Log.error(LOG_PREFIX, "| Failed to convert text", level_analyzer.get_result().text, "to number");
-            Log.error(LOG_PREFIX, "| Failed to analyze the current support unit's level; skipping to the next one");
-#ifndef ASST_DEBUG
-            need_save_img = true;
-#endif
-            continue;
-        }
+        const int level = level_opt.value();
 
         // ————————————————————————————————————————————————————————————————
         // Potential
@@ -129,7 +113,8 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
 #endif
             continue;
         }
-        std::optional<int> ret = get_suffix_num(potential_analyzer.get_result().front().templ_name);
+        std::optional<int> ret =
+            SupportUnitAnalyzer::get_suffix_num(potential_analyzer.get_result().front().templ_name);
         if (!ret) [[unlikely]] {
             Log.error(LOG_PREFIX, "| Failed to analyze the current support unit's potential; skipping to the next one");
             continue;
@@ -186,7 +171,7 @@ bool asst::SupportListAnalyzer::analyze(const battle::Role role)
 
         SupportUnit support_unit { .templ = make_roi(m_image, templ_rect),
                                    .role = role,
-                                   .name = name_analyzer.get_result().text,
+                                   .name = *name_opt,
                                    .elite = elite,
                                    .level = level,
                                    .potential = potential,
@@ -331,34 +316,11 @@ asst::Matcher::ResultOpt
     return support_unit_matcher.analyze();
 }
 
-asst::MultiMatcher::ResultsVecOpt asst::SupportListAnalyzer::analyze_support_units(const cv::Mat& image)
-{
-    LogTraceFunction;
-
-    const MatchTaskPtr support_unit_analyze_task = Task.get<MatchTaskInfo>("SupportListAnalyzer-Flag");
-
-    MultiMatcher support_unit_analyzer(image);
-    support_unit_analyzer.set_task_info(support_unit_analyze_task);
-
-    Rect support_unit_analyze_roi = support_unit_analyze_task->roi;
-    support_unit_analyze_roi.width = support_unit_analyze_roi.width + (image.cols - WindowWidthDefault);
-    support_unit_analyzer.set_roi(support_unit_analyze_roi);
-
-    if (!support_unit_analyzer.analyze()) {
-        return std::nullopt;
-    }
-
-    MultiMatcher::ResultsVec support_unit_analyze_result = support_unit_analyzer.get_result();
-    sort_by_vertical_(support_unit_analyze_result); // 按照水平方向排序（从左到右）
-
-    return support_unit_analyze_result;
-}
-
 int asst::SupportListAnalyzer::get_last_support_unit_x(const cv::Mat& image)
 {
     LogTraceFunction;
 
-    const MultiMatcher::ResultsVecOpt support_unit_analyze_ret = analyze_support_units(image);
+    const MultiMatcher::ResultsVecOpt support_unit_analyze_ret = SupportUnitAnalyzer::match_flags(image);
     if (!support_unit_analyze_ret) {
         Log.error("get_last_support_unit_x | Fail to recognise any support unit");
         save_img(image);
@@ -371,28 +333,6 @@ void asst::SupportListAnalyzer::set_last_support_unit_x(const int last_support_u
 {
     m_last_support_unit_x = last_support_unit_x;
     Log.info("SupportListAnalyzer | m_last_support_unit_x set to", last_support_unit_x);
-}
-
-std::optional<int> asst::SupportListAnalyzer::get_suffix_num(const std::string& s, const char delimiter)
-{
-    const size_t pos = s.rfind(delimiter);
-    if (pos == std::string::npos) [[unlikely]] {
-        Log.error(__FUNCTION__, "| Unsupported string", s);
-        return std::nullopt;
-    }
-
-    std::string num_str = s.substr(pos + 1);
-    if (num_str.ends_with(".png")) {
-        num_str.erase(num_str.size() - 4);
-    }
-
-    int num = 0;
-    if (!utils::chars_to_number(num_str, num)) [[unlikely]] {
-        Log.error(__FUNCTION__, "| Failed to convert text", num_str, "to number");
-        return std::nullopt;
-    }
-
-    return num;
 }
 
 bool asst::SupportListAnalyzer::save_img(const cv::Mat& image, const std::string_view description)
