@@ -9,7 +9,6 @@
 #include "Vision/OCRer.h"
 #include "Vision/Roguelike/RoguelikeRecruitImageAnalyzer.h"
 #include "Vision/Roguelike/RoguelikeRecruitSupportAnalyzer.h"
-#include "Vision/SupportUnitAnalyzer.h"
 
 using namespace asst::battle::roguelike;
 
@@ -650,11 +649,16 @@ asst::RoguelikeRecruitTaskPlugin::SupportRecruitResult
     RoguelikeRecruitSupportAnalyzer analyzer_choose(screen_choose);
     analyzer_choose.set_mode(SupportAnalyzeMode::ChooseSupportBtn);
     if (!analyzer_choose.analyze()) { // 非开局招募，无助战按钮
-        // 重入时可能仍停在助战列表（无助战按钮但有 Flag），不能当成已在普通招募
-        if (SupportUnitAnalyzer::match_flags(screen_choose, SupportUnitAnalyzer::roguelike_tasks())) {
+        const auto page = analyzer_choose.detect_page();
+        if (page == SupportPageState::OwnRecruit) {
+            return SupportRecruitResult::FallbackToOwn;
+        }
+        // 重入时可能仍停在助战列表（含全灰无助战 Flag），不能当成已在普通招募
+        if (page == SupportPageState::SupportWithCards || page == SupportPageState::SupportLoadedNoFlags) {
             return abort_or_fallback();
         }
-        return SupportRecruitResult::FallbackToOwn;
+        LogWarn << __FUNCTION__ << "support entry page unknown";
+        return SupportRecruitResult::PageLost;
     }
     const auto& choose_btn_rect = analyzer_choose.get_result_choose_support();
     LogInfo << __FUNCTION__ << "check choose support btn" << choose_btn_rect;
@@ -742,17 +746,23 @@ bool asst::RoguelikeRecruitTaskPlugin::wait_support_panel_ready()
 {
     LogTraceFunction;
 
-    // 入口点击已在调用方完成。这里只等卡片 Flag 出现，表示助战列表已加载。
+    // 入口点击已在调用方完成。刷新按钮/冷却或卡片 Flag 任一出现即视为助战列表已加载（含全灰）。
     constexpr int kMaxAttempts = 15;
     for (int i = 0; i < kMaxAttempts && !need_exit(); ++i) {
-        if (SupportUnitAnalyzer::match_flags(ctrler()->get_image(), SupportUnitAnalyzer::roguelike_tasks())) {
-            LogInfo << __FUNCTION__ << "support cards loaded at attempt" << i;
+        RoguelikeRecruitSupportAnalyzer page(ctrler()->get_image());
+        const auto state = page.detect_page();
+        if (state == SupportPageState::SupportWithCards || state == SupportPageState::SupportLoadedNoFlags) {
+            LogInfo << __FUNCTION__ << "support panel ready at attempt" << i << static_cast<int>(state);
             return true;
+        }
+        if (state == SupportPageState::OwnRecruit) {
+            LogWarn << __FUNCTION__ << "still on own recruit page";
+            return false;
         }
         sleep(300);
     }
 
-    LogWarn << __FUNCTION__ << "support cards not loaded";
+    LogWarn << __FUNCTION__ << "support panel not ready";
     return false;
 }
 
@@ -760,25 +770,22 @@ bool asst::RoguelikeRecruitTaskPlugin::leave_support_panel()
 {
     LogTraceFunction;
 
-    auto is_own_recruit_page = [](const cv::Mat& image) {
-        RoguelikeRecruitSupportAnalyzer choose(image);
-        choose.set_mode(SupportAnalyzeMode::ChooseSupportBtn);
-        if (choose.analyze()) {
-            return true;
-        }
-        RoguelikeRecruitImageAnalyzer recruit(image);
-        return recruit.analyze();
-    };
-
+    bool clicked_return = false;
     constexpr int kMaxAttempts = 10;
     for (int i = 0; i < kMaxAttempts && !need_exit(); ++i) {
-        const auto img = ctrler()->get_image();
-        if (is_own_recruit_page(img)) {
+        RoguelikeRecruitSupportAnalyzer page(ctrler()->get_image());
+        const auto state = page.detect_page();
+        if (state == SupportPageState::OwnRecruit) {
             LogInfo << __FUNCTION__ << "already on recruit page";
             return true;
         }
-        if (SupportUnitAnalyzer::match_flags(img, SupportUnitAnalyzer::roguelike_tasks())) {
-            click_return_button();
+        if (state == SupportPageState::SupportWithCards || state == SupportPageState::SupportLoadedNoFlags) {
+            if (!clicked_return) {
+                click_return_button();
+                clicked_return = true;
+            }
+            sleep(200);
+            continue;
         }
         sleep(200);
     }
