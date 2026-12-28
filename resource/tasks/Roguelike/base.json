@@ -230,6 +230,29 @@
         "text": [],
         "roi": [120, 565, 1160, 35]
     },
+    "RoguelikeRecruitSupportAnalyzer-Flag": {
+        "doc": [
+            "肉鸽助战列表底栏 Flag，复用普通助战 Friend / Stranger 模板",
+            "派生任务 template 默认仍为任务名.png，须显式写出以复用 PNG",
+            "普通助战 ROI [95,606,1185,50] 高度等于模板、无纵向余量；肉鸽实测 Flag y≈611"
+        ],
+        "baseTask": "SupportListAnalyzer-Flag",
+        "template": ["SupportListAnalyzer-Flag-Friend.png", "SupportListAnalyzer-Flag-Stranger.png"],
+        "roi": [95, 605, 1185, 62]
+    },
+    "RoguelikeRecruitSupportAnalyzer-NameOcr": {
+        "doc": "肉鸽助战名称识别，偏移相对 Flag；实测与普通助战 rectMove 一致",
+        "baseTask": "SupportListAnalyzer-NameOcr"
+    },
+    "RoguelikeRecruitSupportAnalyzer-Elite": {
+        "doc": "肉鸽助战精英化识别，偏移相对 Flag；实测与普通助战 rectMove 一致；须显式 template 复用 PNG",
+        "baseTask": "SupportListAnalyzer-Elite",
+        "template": ["SupportListAnalyzer-Elite-2.png", "SupportListAnalyzer-Elite-1.png"]
+    },
+    "RoguelikeRecruitSupportAnalyzer-LevelOcr": {
+        "doc": "肉鸽助战等级识别，偏移相对 Flag；实测与普通助战 rectMove 一致",
+        "baseTask": "SupportListAnalyzer-LevelOcr"
+    },
     "RoguelikeRecruitSupportOff1": {
         "template": "empty.png",
         "rectMove_Doc": "肉鸽招募助战时，干员名下方颜色区域相对名字中心的偏移",
