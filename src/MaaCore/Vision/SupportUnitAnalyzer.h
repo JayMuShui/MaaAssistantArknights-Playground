@@ -6,7 +6,7 @@
 namespace asst
 {
 /// 按底栏 Flag 定位助战卡片，并识别名称、精英化与等级。
-/// 默认任务名为 SupportListAnalyzer-*；肉鸽使用 RoguelikeRecruitSupportAnalyzer-* 覆盖 ROI / 偏移。
+/// 普通助战与肉鸽共用 SupportListAnalyzer-* 任务（含 Flag ROI）；场景若再分叉再拆任务。
 class SupportUnitAnalyzer
 {
 public:

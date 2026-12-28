@@ -15,13 +15,7 @@ const asst::SupportUnitAnalyzer::Tasks& asst::SupportUnitAnalyzer::battle_tasks(
 
 const asst::SupportUnitAnalyzer::Tasks& asst::SupportUnitAnalyzer::roguelike_tasks()
 {
-    static const Tasks k {
-        .flag = "RoguelikeRecruitSupportAnalyzer-Flag",
-        .name = "RoguelikeRecruitSupportAnalyzer-NameOcr",
-        .elite = "RoguelikeRecruitSupportAnalyzer-Elite",
-        .level = "RoguelikeRecruitSupportAnalyzer-LevelOcr",
-    };
-    return k;
+    return battle_tasks();
 }
 
 asst::MultiMatcher::ResultsVecOpt asst::SupportUnitAnalyzer::match_flags(const cv::Mat& image, const Tasks& tasks)
