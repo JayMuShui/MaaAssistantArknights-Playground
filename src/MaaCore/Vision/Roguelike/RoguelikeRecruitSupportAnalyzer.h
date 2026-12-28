@@ -26,9 +26,15 @@ public:
 
     const auto& get_result_refresh() { return m_refresh_result; }
 
+    [[nodiscard]] battle::roguelike::SupportPageState detect_page() const;
+
+    [[nodiscard]] static std::optional<std::string> resolve_oper_name(const std::string& ocr_text);
+
 private:
     std::optional<std::string> match_required_name(const std::string& ocr_text) const;
-    std::optional<std::string> resolve_oper_name(const std::string& ocr_text) const;
+    bool match_choose_support_btn(Rect* out_rect = nullptr) const;
+    bool match_refresh_chrome() const;
+    bool match_own_recruit_list() const;
 
     battle::roguelike::SupportAnalyzeMode m_mode = battle::roguelike::SupportAnalyzeMode::ChooseSupportBtn;
     Rect m_choose_support_result;
