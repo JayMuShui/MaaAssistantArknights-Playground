@@ -1,11 +1,11 @@
 {
     "CharsNameOcrReplaceHotfix": {
-        "Doc": "オペレーター名 OCR データ。tasks.json の CharsNameOcrReplace から参照。ocrReplace は誤認識を ocrReplaceLang の標準名へ校正するだけ。標準名から中国語名への写像は読み込み時に battle_data.json から派生する。新規オペレーターや公式改名の写像を本表で重複維持しない。実際の誤認識・欠字・字形混同があるときだけ校正規則を追加し、他の標準名と既存規則との誤マッチを確認する。ocrReplacePre / ocrReplaceOther は名称照合前の原文処理と非オペレーター名用。オペレーター名検証の回避に使わない。",
+        "Doc": "オペレーター名 OCR。CharsNameOcrReplace から参照。",
         "replaceFull": true,
         "ocrReplaceLang": "jp",
-        "ocrReplaceLang_Doc": "本任务校正目标所属语言：zh / en / jp / kr / tw，对应 battle_data.json 的 name / name_en / name_jp / name_kr / name_tw",
+        "ocrReplaceLang_Doc": "zh / en / jp / kr / tw → battle_data.json の name / name_en / name_jp / name_kr / name_tw",
         "ocrReplacePre": [],
-        "ocrReplacePre_Doc": "名称匹配前的原文处理（清理、反引用）。目标不作干员名解析。",
+        "ocrReplacePre_Doc": "名称ルールより前の原文処理。置換先はオペレーター名として解釈しない。",
         "ocrReplace": [
             ["(^シルバーアッシ.*|^(シ|ジ|ン|ツ)?(ル|レ)+.*ーアッ.*シュ)", "シルバーアッシュ"],
             ["^ブレイ(ズ|ス)", "ブレイズ"],
@@ -352,7 +352,7 @@
             ["リサイクル外装", "险固外装"],
             ["競技装置整備士", "折叠设施维护员"]
         ],
-        "ocrReplaceOther_Doc": "非干员名称替换，以及必须在名称映射之后执行的原文处理。目标不作干员名解析。"
+        "ocrReplaceOther_Doc": "非オペレーター名の置換。名称写像の後に適用。置換先はオペレーター名として解釈しない。"
     },
     "BattleStageNameHotfix": {
         "Doc": "该任务的 ocrReplace 被所有涉及肉鴿地圖名的日文识别任务复用",
