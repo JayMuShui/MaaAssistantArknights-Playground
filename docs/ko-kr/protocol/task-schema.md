@@ -151,8 +151,9 @@ JSON 파일은 주석을 지원하지 않으므로, 텍스트 내의 주석은 �
             [ "머틀", "머틀" ],
             [ ".+격대원", "저격대원" ]
         ],
-                                            // CharsNameOcrReplaceHotfix: ocrReplace 대상은 ocrReplaceLang 표준 이름이어야 한다.
-                                            // 표준 이름 → 중국어 매핑은 로드 시 battle_data.json 에서 파생한다.
+                                            // CharsNameOcrReplaceHotfix: ocrReplace 는 오인식만 ocrReplaceLang 표준 이름으로 교정한다.
+                                            // 표준 이름 → 중국어 매핑은 로드 시 battle_data.json 에서 파생하며 이 표에서 중복 유지하지 않는다.
+                                            // 실제 OCR 오류가 있을 때만 규칙을 추가하고 충돌을 확인한다.
                                             // ocrReplacePre / ocrReplaceOther 는 이름 매칭 전 처리와 비오퍼레이터 이름용이며 검증 우회가 아니다.
 
         "fullMatch": false,                 // 선택 사항, 전체 일치 여부, 기본값 false

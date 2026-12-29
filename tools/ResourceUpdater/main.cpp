@@ -1859,7 +1859,6 @@ bool ocr_replace_overseas(const fs::path& input_dir, const fs::path& tasks_base_
     static std::unordered_map</*id*/ std::string, /*base_name*/ std::string> base_item_names;
     static std::unordered_map</*id*/ std::string, /*base_name*/ std::string> base_totem_names;
     static std::unordered_map</*id*/ std::string, /*base_name*/ std::string> base_encounter_names;
-    static std::unordered_map</*id*/ std::string, /*base_name*/ std::string> base_char_names;
 
     if (base_stage_names.empty() || base_item_names.empty() || base_totem_names.empty() ||
         base_encounter_names.empty()) {
@@ -1902,22 +1901,6 @@ bool ocr_replace_overseas(const fs::path& input_dir, const fs::path& tasks_base_
         }
     }
 
-    if (base_char_names.empty()) {
-        auto char_opt = json::open(base_dir / "character_table.json");
-        if (!char_opt.has_value()) {
-            std::cerr << "Failed to open character_table for" << base_dir << '\n';
-            return false;
-        }
-
-        auto& char_json = char_opt.value();
-        for (auto&& [id, char_obj] : char_json.as_object()) {
-            if (id == "trap_626_xb2tex" && input_dir.generic_string().ends_with("en/gamedata/excel")) {
-                continue;
-            }
-            base_char_names.emplace(id, char_obj["name"].as_string());
-        }
-    }
-
     auto rg_opt = json::open(input_dir / "roguelike_topic_table.json");
     if (!rg_opt) {
         std::cerr << "Failed to open roguelike_topic_table " << input_dir << '\n';
@@ -1928,7 +1911,6 @@ bool ocr_replace_overseas(const fs::path& input_dir, const fs::path& tasks_base_
     std::unordered_map</*id*/ std::string, /*name*/ std::string> item_names;
     std::unordered_map</*id*/ std::string, /*name*/ std::string> totem_names;
     std::unordered_map</*id*/ std::string, /*name*/ std::string> encounter_names;
-    std::unordered_map</*id*/ std::string, /*name*/ std::string> char_names;
 
     bool remove_spaces = input_dir.generic_string().ends_with("kr/gamedata/excel");
 
@@ -1992,21 +1974,6 @@ bool ocr_replace_overseas(const fs::path& input_dir, const fs::path& tasks_base_
             }
             encounter_names.emplace(id, name_buffer);
         }
-    }
-
-    auto char_opt = json::open(input_dir / "character_table.json");
-    if (!char_opt.has_value()) {
-        std::cerr << "Failed to open character_table " << input_dir << '\n';
-        return false;
-    }
-
-    auto& char_json = char_opt.value();
-    for (auto&& [id, char_obj] : char_json.as_object()) {
-        name_buffer = char_obj["name"].as_string();
-        if (remove_spaces) {
-            name_buffer.erase(std::remove(name_buffer.begin(), name_buffer.end(), ' '), name_buffer.end());
-        }
-        char_names.emplace(id, name_buffer);
     }
 
     // CharsNameOcrReplace / BattleStageName 的数据体在 hotfix/ocr_replace.json（随资源更新分发），tasks.json 只留转发

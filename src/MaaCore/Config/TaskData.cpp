@@ -349,8 +349,10 @@ bool asst::TaskData::parse(const json::value& json)
         return false;
     }
 
+    // Overlay 会 clear_tasks 后再次 parse；必须走 get_locked 写入缓存，
+    // 这样 CharsNameOcrReplace 等 baseTask 派生才能继承组合后的 replace_map。
     if (m_json_all_tasks_info.contains("CharsNameOcrReplaceHotfix") &&
-        !generate_task_info("CharsNameOcrReplaceHotfix")) {
+        !get_locked("CharsNameOcrReplaceHotfix")) {
         LogError << __FUNCTION__ << "compose CharsNameOcrReplaceHotfix failed";
         return false;
     }
@@ -1010,8 +1012,10 @@ bool asst::TaskData::compose_chars_name_ocr_replace(
         return false;
     }
 
+    // empty：清理规则。含 $ 的目标仍按字面做干员名检查——boost::regex_replace 的 $1/${1}
+    // 只在 replaceFull=false 时生效，且这类目标本身不是干员名，不必额外豁免。
     auto raw_target_ok = [&](const std::string& target) {
-        if (target.empty() || target.find('$') != std::string::npos) {
+        if (target.empty()) {
             return true;
         }
         return !oper_cn.contains(target) && !oper_local.contains(target);
@@ -1050,22 +1054,35 @@ bool asst::TaskData::compose_chars_name_ocr_replace(
         exists_cn.emplace(cn);
     }
 
+    // 派生映射按 battle_data 遍历顺序插入，不按外文名字典序排序。
+    // replaceFull 下后命中覆盖前命中，字典序会改变与旧表文件顺序相关的结果，不能当成行为等价。
     std::vector<std::pair<std::string, std::string>> derived;
-    for (const auto& [local, cns] : local_to_cn) {
-        if (cns.size() > 1) {
-            LogWarn << __FUNCTION__ << "skip derived name mapping for ambiguous standard name:" << local;
+    std::unordered_set<std::string> derived_local;
+    std::unordered_set<std::string> ambiguous_warned;
+    for (const auto& [id, props] : BattleData.get_all_chars()) {
+        if (!props) {
             continue;
         }
-        const std::string& cn = *cns.begin();
-        if (local == cn) {
+        const std::string local = pick_local(*props);
+        if (local.empty() || props->name.empty()) {
             continue;
         }
-        if (exists_cn.contains(cn)) {
+        const auto it = local_to_cn.find(local);
+        if (it == local_to_cn.end()) {
+            continue;
+        }
+        if (it->second.size() > 1) {
+            if (ambiguous_warned.emplace(local).second) {
+                LogWarn << __FUNCTION__ << "skip derived name mapping for ambiguous standard name:" << local;
+            }
+            continue;
+        }
+        const std::string& cn = *it->second.begin();
+        if (local == cn || exists_cn.contains(cn) || !derived_local.emplace(local).second) {
             continue;
         }
         derived.emplace_back(local, cn);
     }
-    std::ranges::sort(derived, [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
     composed.insert(composed.end(), derived.begin(), derived.end());
     composed.insert(composed.end(), other.begin(), other.end());
     replace_map = std::move(composed);
