@@ -10,6 +10,7 @@
 #endif
 
 #include "Common/AsstTypes.h"
+#include "Config/Miscellaneous/BattleDataConfig.h"
 #include "GeneralConfig.h"
 #include "TaskData/TaskDataSymbolStream.h"
 #include "TaskData/TaskDataTypes.h"
@@ -18,6 +19,8 @@
 #include "Utils/Logger.hpp"
 #include "Utils/StringMisc.hpp"
 #include <ranges>
+#include <unordered_map>
+#include <unordered_set>
 
 const std::unordered_set<std::string>& asst::TaskData::get_templ_required() const noexcept
 {
@@ -343,6 +346,12 @@ bool asst::TaskData::parse(const json::value& json)
 {
     std::unique_lock lock(m_mutex);
     if (!lazy_parse_locked(json)) {
+        return false;
+    }
+
+    if (m_json_all_tasks_info.contains("CharsNameOcrReplaceHotfix") &&
+        !generate_task_info("CharsNameOcrReplaceHotfix")) {
+        LogError << __FUNCTION__ << "compose CharsNameOcrReplaceHotfix failed";
         return false;
     }
 
@@ -903,6 +912,10 @@ asst::TaskPtr asst::TaskData::generate_ocr_task_info(
         "ocrReplace",
         ocr_task_info_ptr->replace_map,
         default_ptr->replace_map);
+    if (name == "CharsNameOcrReplaceHotfix" &&
+        !compose_chars_name_ocr_replace(name, task_json, ocr_task_info_ptr->replace_map)) {
+        return nullptr;
+    }
     utils::get_and_check_value_or(
         name,
         task_json,
@@ -911,6 +924,152 @@ asst::TaskPtr asst::TaskData::generate_ocr_task_info(
         default_ptr->bin_threshold);
     utils::get_and_check_value_or(name, task_json, "useRaw", ocr_task_info_ptr->use_raw, default_ptr->use_raw);
     return ocr_task_info_ptr;
+}
+
+bool asst::TaskData::compose_chars_name_ocr_replace(
+    const std::string& name,
+    const json::value& task_json,
+    std::vector<std::pair<std::string, std::string>>& replace_map)
+{
+    if (!task_json.contains("ocrReplaceLang") || !task_json.contains("ocrReplacePre") ||
+        !task_json.contains("ocrReplace") || !task_json.contains("ocrReplaceOther")) {
+        LogError << __FUNCTION__ << "Task" << name
+                 << "missing ocrReplaceLang / ocrReplacePre / ocrReplace / ocrReplaceOther";
+        return false;
+    }
+
+    std::string lang;
+    if (!utils::parse_json_as(task_json.at("ocrReplaceLang"), lang)) {
+        LogError << __FUNCTION__ << "Task" << name << "has invalid ocrReplaceLang";
+        return false;
+    }
+
+    const bool strip_spaces = (lang == "kr");
+    auto pick_local = [&](const battle::OperProps& props) -> std::string {
+        std::string local;
+        if (lang == "zh") {
+            local = props.name;
+        }
+        else if (lang == "en") {
+            local = props.name_en;
+        }
+        else if (lang == "jp") {
+            local = props.name_jp;
+        }
+        else if (lang == "kr") {
+            local = props.name_kr;
+        }
+        else if (lang == "tw") {
+            local = props.name_tw;
+        }
+        else {
+            return {};
+        }
+        if (strip_spaces) {
+            std::erase(local, ' ');
+        }
+        return local;
+    };
+
+    if (lang != "zh" && lang != "en" && lang != "jp" && lang != "kr" && lang != "tw") {
+        LogError << __FUNCTION__ << "Task" << name << "has unknown ocrReplaceLang:" << lang;
+        return false;
+    }
+
+    std::unordered_map<std::string, std::unordered_set<std::string>> local_to_cn;
+    std::unordered_set<std::string> oper_cn;
+    std::unordered_set<std::string> oper_local;
+    for (const auto& [id, props] : BattleData.get_all_chars()) {
+        if (!props) {
+            continue;
+        }
+        const std::string local = pick_local(*props);
+        if (local.empty() || props->name.empty()) {
+            continue;
+        }
+        local_to_cn[local].emplace(props->name);
+        if (props->role != battle::Role::Drone) {
+            oper_cn.emplace(props->name);
+            oper_local.emplace(local);
+        }
+    }
+
+    auto parse_pairs = [&](const char* key, std::vector<std::pair<std::string, std::string>>& out) -> bool {
+        if (!utils::parse_json_as(task_json.at(key), out)) {
+            LogError << __FUNCTION__ << "Task" << name << "has invalid" << key;
+            return false;
+        }
+        return true;
+    };
+
+    std::vector<std::pair<std::string, std::string>> pre;
+    std::vector<std::pair<std::string, std::string>> corrections;
+    std::vector<std::pair<std::string, std::string>> other;
+    if (!parse_pairs("ocrReplacePre", pre) || !parse_pairs("ocrReplace", corrections) ||
+        !parse_pairs("ocrReplaceOther", other)) {
+        return false;
+    }
+
+    auto raw_target_ok = [&](const std::string& target) {
+        if (target.empty() || target.find('$') != std::string::npos) {
+            return true;
+        }
+        return !oper_cn.contains(target) && !oper_local.contains(target);
+    };
+
+    for (const auto& [pattern, target] : pre) {
+        if (!raw_target_ok(target)) {
+            LogError << __FUNCTION__ << "Task" << name << "ocrReplacePre target is an operator name:" << target;
+            return false;
+        }
+    }
+    for (const auto& [pattern, target] : other) {
+        if (!raw_target_ok(target)) {
+            LogError << __FUNCTION__ << "Task" << name << "ocrReplaceOther target is an operator name:" << target;
+            return false;
+        }
+    }
+
+    std::vector<std::pair<std::string, std::string>> composed;
+    composed.reserve(pre.size() + corrections.size() + other.size() + local_to_cn.size());
+    composed.insert(composed.end(), pre.begin(), pre.end());
+
+    std::unordered_set<std::string> exists_cn;
+    for (const auto& [pattern, target] : corrections) {
+        const auto it = local_to_cn.find(target);
+        if (it == local_to_cn.end() || it->second.empty()) {
+            LogError << __FUNCTION__ << "Task" << name << "ocrReplace target is not a standard name:" << target;
+            return false;
+        }
+        if (it->second.size() > 1) {
+            LogError << __FUNCTION__ << "Task" << name << "ocrReplace target is ambiguous:" << target;
+            return false;
+        }
+        const std::string& cn = *it->second.begin();
+        composed.emplace_back(pattern, cn);
+        exists_cn.emplace(cn);
+    }
+
+    std::vector<std::pair<std::string, std::string>> derived;
+    for (const auto& [local, cns] : local_to_cn) {
+        if (cns.size() > 1) {
+            LogWarn << __FUNCTION__ << "skip derived name mapping for ambiguous standard name:" << local;
+            continue;
+        }
+        const std::string& cn = *cns.begin();
+        if (local == cn) {
+            continue;
+        }
+        if (exists_cn.contains(cn)) {
+            continue;
+        }
+        derived.emplace_back(local, cn);
+    }
+    std::ranges::sort(derived, [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
+    composed.insert(composed.end(), derived.begin(), derived.end());
+    composed.insert(composed.end(), other.begin(), other.end());
+    replace_map = std::move(composed);
+    return true;
 }
 
 asst::TaskPtr asst::TaskData::generate_feature_match_task_info(

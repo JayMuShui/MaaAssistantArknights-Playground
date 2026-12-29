@@ -152,6 +152,9 @@ JSONファイルはコメントをサポートしていません。テキスト�
             ["千员", "干员"],
             [".+击干员", "狙击干员"]
         ],
+                                            // CharsNameOcrReplaceHotfix：ocrReplace の置換先は ocrReplaceLang の標準名。
+                                            // 標準名から中国語名への写像は読み込み時に battle_data.json から派生する。
+                                            // ocrReplacePre / ocrReplaceOther は名称照合前の処理と非オペレーター名用であり、検証回避には使わない。
 
         "fullMatch": false,                 // オプション、テキスト認識がすべての単語に一致する必要があるかどうか。デフォルトは false
                                             // false の場合、部分一致でも成功と見なされます。例えば、text：[ "start" ] の場合、実際の認識は "start action" でも成功と見なされます。

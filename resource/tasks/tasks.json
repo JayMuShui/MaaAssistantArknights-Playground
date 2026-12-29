@@ -668,7 +668,7 @@
         "roi": [472, 0, 793, 502]
     },
     "CharsNameOcrReplace": {
-        "Doc": "该任务的 ocrReplace 被所有涉及干员名的识别任务复用；数据体在 tasks/hotfix/ocr_replace.json（CharsNameOcrReplaceHotfix），随资源更新分发",
+        "Doc": "干员名 OCR 替换入口；数据体在 tasks/hotfix/ocr_replace.json 的 CharsNameOcrReplaceHotfix。ocrReplace 只校正到本语言标准名，中文映射由 battle_data.json 派生",
         "baseTask": "CharsNameOcrReplaceHotfix"
     },
     "SwitchAccount@StartUpBegin": {

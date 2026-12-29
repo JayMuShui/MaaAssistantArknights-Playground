@@ -152,6 +152,9 @@ icon: material-symbols:task
             [ "千員", "幹員" ],
             [ ".+擊幹員", "狙擊幹員" ]
         ],
+                                            // CharsNameOcrReplaceHotfix：ocrReplace 的替換值必須是 ocrReplaceLang 的標準名稱；
+                                            // 標準名稱到中文由 battle_data.json 在載入時派生。ocrReplacePre / ocrReplaceOther
+                                            // 分別用於名稱比對前的原文處理與非幹員名稱，不得用來繞過幹員名校驗。
 
         "fullMatch": false,                 // 選填，文字辨識是否需要全字比對（不能多字），預設為 false
                                             // false 時只要是子字串即可：例如 text: [ "開始" ]，實際辨識到了 "開始行動"，也算辨識成功；

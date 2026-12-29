@@ -69,6 +69,10 @@ private:
         MatchTaskConstPtr default_ptr,
         TaskDerivedType derived_type);
     TaskPtr generate_ocr_task_info(const std::string& name, const json::value&, OcrTaskConstPtr default_ptr);
+    bool compose_chars_name_ocr_replace(
+        const std::string& name,
+        const json::value& task_json,
+        std::vector<std::pair<std::string, std::string>>& replace_map);
     TaskPtr generate_feature_match_task_info(
         const std::string& name,
         const json::value& task_json,

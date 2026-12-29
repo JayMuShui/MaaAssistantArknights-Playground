@@ -2061,7 +2061,7 @@ bool ocr_replace_overseas(const fs::path& input_dir, const fs::path& tasks_base_
     };
 
     proc(ocr_replace_json["BattleStageNameHotfix"]["ocrReplace"].as_array(), base_stage_names, stage_names);
-    proc(ocr_replace_json["CharsNameOcrReplaceHotfix"]["ocrReplace"].as_array(), base_char_names, char_names);
+    // 干员标准名 → 中文由 TaskData 从 battle_data.json 派生，不再写入 CharsNameOcrReplaceHotfix
 
     proc(roguelike_json["RoguelikeTraderShoppingOcr"]["ocrReplace"].as_array(), base_item_names, item_names);
     proc(

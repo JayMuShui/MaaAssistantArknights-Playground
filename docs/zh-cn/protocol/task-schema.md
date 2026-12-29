@@ -152,6 +152,9 @@ JSON 文件是不支持注释的，文本中的注释仅用于演示，请勿直
             [ "千员", "干员" ],
             [ ".+击干员", "狙击干员" ]
         ],
+                                            // CharsNameOcrReplaceHotfix：ocrReplace 的替换值必须是 ocrReplaceLang 的标准名称；
+                                            // 标准名称到中文由 battle_data.json 在加载时派生。ocrReplacePre / ocrReplaceOther
+                                            // 分别用于名称匹配前的原文处理和非干员名称，不得用来绕过干员名校验。
 
         "fullMatch": false,                 // 可选项，文字识别是否需要全字匹配（不能多字），默认为 false
                                             // false 时只要是子串即可：例如 text: [ "开始" ]，实际识别到了 "开始行动"，也算识别成功；

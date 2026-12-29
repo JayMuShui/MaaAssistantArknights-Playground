@@ -46,6 +46,7 @@
 ## 资源与工程文件
 
 - `resource/tasks/tasks.json` 字段须在 TaskData 白名单内，自定义字段须配 `xxx_Doc` 注释字段，校验只在 `ASST_DEBUG` 加载期（Release 静默）；`next` 列表特殊引用用 `#` 前缀（`#self` / `#next` / `#back`）。
+- `CharsNameOcrReplaceHotfix`：`ocrReplace` 只将误识别校到 `ocrReplaceLang` 的标准名称；标准名到中文由 `battle_data.json` 在加载时派生，不要在校正表里重复维护。`ocrReplacePre` / `ocrReplaceOther` 分别用于匹配前原文处理和非干员名称，不得承接干员名。新干员或官方改名只需更新游戏数据；只有实际 OCR 误识别、缺字或混淆才加人工规则，并检查与其他标准名及已有规则的误匹配。
 - MaaCore 源文件由 CMake `file(GLOB_RECURSE)` 自动收集，新增 `.h/.cpp` 无需登记 CMakeLists。
 - 改 `Res/Localizations/*.xaml` 中 stub 相关文案（如 Error.Congratulations）须同步 `src/MaaAppHostStub/MaaAppHostStub.cpp`，CI 有硬校验。
 

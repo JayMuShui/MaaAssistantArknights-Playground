@@ -153,6 +153,9 @@ Please note that JSON files do not support comments. The comments in this docume
             [ "千员", "干员" ],              // ("千员" = "thousand staff", "干员" = "operator")
             [ ".+击干员", "狙击干员" ]       // (".+击干员" = "any-hit operator", "狙击干员" = "sniper operator")
         ],
+                                            // CharsNameOcrReplaceHotfix: ocrReplace targets must be standard names of ocrReplaceLang.
+                                            // Mapping those names to Chinese is derived from battle_data.json at load.
+                                            // ocrReplacePre / ocrReplaceOther are pre-name cleanup and non-operator names, not a bypass.
 
         "fullMatch": false,                 // Optional, whether text recognition requires exact match (no extra characters), default false
                                             // When false, substring is sufficient: e.g., text: [ "开始" ], recognized "开始行动" is success
