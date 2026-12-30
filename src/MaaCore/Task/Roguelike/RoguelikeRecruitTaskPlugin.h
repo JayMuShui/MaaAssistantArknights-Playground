@@ -41,6 +41,7 @@ private:
 
     SupportRecruitResult recruit_support_char(const std::string& name, int max_refresh);
     bool wait_support_panel_ready();
+    bool wait_support_refresh_ready();
     bool leave_support_panel();
     // 招募指定的自有干员
     bool recruit_own_char(const std::string& name);

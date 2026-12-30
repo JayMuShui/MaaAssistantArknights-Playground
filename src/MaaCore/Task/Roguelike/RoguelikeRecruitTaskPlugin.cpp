@@ -697,9 +697,24 @@ asst::RoguelikeRecruitTaskPlugin::SupportRecruitResult
                 if (satisfied_chars.size()) {
                     break;
                 }
+                LogDebug << __FUNCTION__ << "page has cards but no required oper" << "target" << name << "retry"
+                         << retry << "page" << page;
+            }
+            else {
+                LogDebug << __FUNCTION__ << "page scan found no required oper" << "target" << name << "retry" << retry
+                         << "page" << page;
             }
             if (page != MaxPageCnt - 1) {
-                ProcessTask(*this, { "RoguelikeSupportSwipeRight" }).run();
+                if (!ProcessTask(*this, { "RoguelikeSupportSwipeRight" }).run()) {
+                    LogWarn << __FUNCTION__ << "swipe right failed" << "target" << name << "retry" << retry << "page"
+                            << page;
+                    return abort_or_fallback();
+                }
+                if (!wait_support_panel_ready()) {
+                    LogWarn << __FUNCTION__ << "page not ready after swipe right" << "target" << name << "retry"
+                            << retry << "page" << page;
+                    return abort_or_fallback();
+                }
             }
         }
         if (satisfied_chars.size()) {
@@ -714,15 +729,29 @@ asst::RoguelikeRecruitTaskPlugin::SupportRecruitResult
         RoguelikeRecruitSupportAnalyzer analyzer_refresh(screen_refresh);
         analyzer_refresh.set_mode(SupportAnalyzeMode::RefreshSupportBtn);
         if (!analyzer_refresh.analyze()) {
+            LogWarn << __FUNCTION__ << "refresh button not found" << "target" << name << "retry" << retry;
             return abort_or_fallback();
         }
         auto& refresh_info = analyzer_refresh.get_result_refresh();
         if (refresh_info.in_cooldown) {
+            LogInfo << __FUNCTION__ << "refresh cooldown" << refresh_info.remain_secs << "target" << name;
             sleep(refresh_info.remain_secs * 1000);
         }
+        LogInfo << __FUNCTION__ << "click refresh" << refresh_info.rect << "target" << name << "retry" << retry;
         ctrler()->click(refresh_info.rect);
         sleep(Task.get("RoguelikeRefreshSupportBtnOcr")->post_delay);
-        ProcessTask(*this, { "RoguelikeSupportSwipeLeft" }).run();
+        if (!wait_support_refresh_ready()) {
+            LogWarn << __FUNCTION__ << "page not ready after refresh" << "target" << name << "retry" << retry;
+            return abort_or_fallback();
+        }
+        if (!ProcessTask(*this, { "RoguelikeSupportSwipeLeft" }).run()) {
+            LogWarn << __FUNCTION__ << "swipe left failed" << "target" << name << "retry" << retry;
+            return abort_or_fallback();
+        }
+        if (!wait_support_panel_ready()) {
+            LogWarn << __FUNCTION__ << "page not ready after swipe left" << "target" << name << "retry" << retry;
+            return abort_or_fallback();
+        }
     }
     if (satisfied_chars.empty()) {
         LogInfo << __FUNCTION__ << "can't find support char" << name;
@@ -767,6 +796,36 @@ bool asst::RoguelikeRecruitTaskPlugin::wait_support_panel_ready()
     }
 
     LogWarn << __FUNCTION__ << "support panel not ready";
+    return false;
+}
+
+bool asst::RoguelikeRecruitTaskPlugin::wait_support_refresh_ready()
+{
+    LogTraceFunction;
+
+    // 刷新动画中旧列表 Flag 仍可能命中，不能只凭 Flag 判断刷新完成。
+    // 加载中顶栏 OCR 读不到刷新按钮/冷却；二者之一重新可读且仍在助战页，才继续扫。
+    constexpr int kMaxAttempts = 15;
+    for (int i = 0; i < kMaxAttempts && !need_exit(); ++i) {
+        RoguelikeRecruitSupportAnalyzer page(ctrler()->get_image());
+        const auto state = page.detect_page();
+        page.set_mode(SupportAnalyzeMode::RefreshSupportBtn);
+        const bool refresh_readable = page.analyze();
+        if (state == SupportPageState::OwnRecruit) {
+            LogWarn << __FUNCTION__ << "left support page during refresh at attempt" << i;
+            return false;
+        }
+        if (refresh_readable &&
+            (state == SupportPageState::SupportWithCards || state == SupportPageState::SupportLoadedNoFlags)) {
+            LogInfo << __FUNCTION__ << "refresh settled at attempt" << i << static_cast<int>(state);
+            return true;
+        }
+        LogDebug << __FUNCTION__ << "waiting refresh settle" << "attempt" << i << "state" << static_cast<int>(state)
+                 << "refresh_readable" << refresh_readable;
+        sleep(300);
+    }
+
+    LogWarn << __FUNCTION__ << "refresh not settled";
     return false;
 }
 
